@@ -682,7 +682,6 @@ sealed class GameSaves(GameHost host)
             {
                 loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? DefaultLoadOptions(data));
                 host.Modding.RestoreModData(world, read.Result);
-                host.Modding.DropUnownedAutonomy(world);
                 if (world.Squads.Find(world.Player.Squad) is { } squad && FirstSelectable(world, squad) is { IsNone: false } first)
                 {
                     world.Player.Selection.Clear();
@@ -701,6 +700,9 @@ sealed class GameSaves(GameHost host)
 
         if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
         if (rollback is not null) host.BuildingSync.AdoptPreparedNav(host.Session.World);
+
+        // After ReplaceWorld committed (so its notices are not cleared with the old world) and before TellReady / the first tick.
+        host.Modding.DropUnownedAutonomy(host.Session.World);
 
         // After the swap, so a mod's Ready that queues a command or reads the tick reaches this world, not the one it replaced.
         host.Session.World.TellReady(new WorldStart(start, SaveFolderPath(ReadingFolder)));

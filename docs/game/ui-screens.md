@@ -691,7 +691,7 @@ absolute position of the HUD's `MessagePanel` (`14072d3b0`; lower centre, 0.32 /
 the next (**Observed**: the delegate's body is not read). Nothing new comes up while the LoadingWindow is up. When an unknown widget (`DAT_1421337d0 + 0x38`) is visible the panel
 sits above another one instead.
 
-Meitou (`MessageRoller`, both UI modes): its own notices (Saved, Loaded, errors) share the queue, errors in `Bad` red; always at the HUD's spot; real-time timers; no notice clears the queue.
+Meitou (`MessageRoller`, both UI modes): its own notices (Saved, Loaded, errors) share the queue, errors in `Bad` red; always at the HUD's spot; real-time timers; no notice clears the queue, and leaving a played world clears the shown notice and queue.
 A sale or purchase posts no message (**Verified**: neither 1.0.68's `kenshi_x64.exe` nor its interface catalog `locale/en_GB/LC_MESSAGES/main.pot`
 holds a "sold"/"bought" line; their only "for c." text is the building purchase prompt).
 
@@ -709,7 +709,7 @@ character, test `FUN_1407916d0`), the conversation window's NPC line (`140674170
 Replacing the caption moves the cursor to the end of the text and scrolls it into view.
 
 Meitou: `World.Said` from `DialogueSystem` (bubble lines, conversation lines, replies) → `DialogueLog.LogMessage`, each line tagged with its colour (ML_NORMAL is
-the kit's Main colour in the Meitou mode, for its dark panel); notices log as ML_SYSTEM without the `[`. The newest 200 lines are kept; not saved.
+the kit's Main colour in the Meitou mode, for its dark panel); notices log as ML_SYSTEM without the `[`. The newest 200 lines are kept; not saved; cleared when leaving a played world.
 The tab scrolls to the newest line when it shows an updated log. Manual scrolling holds its position between updates.
 
 ### Inline colour tags

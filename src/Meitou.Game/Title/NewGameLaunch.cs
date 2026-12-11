@@ -44,9 +44,10 @@ sealed class NewGameLaunch(GameHost host)
 
     /// <summary>
     /// The main menu's load: the new world of <see cref="HandleMainMenu"/>, the title or game menu shown. Also where a load whose world was already
-    /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run.
+    /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run, and <paramref name="failureNotice"/>
+    /// (when set) is posted after the swap so the error survives the old world's message clear.
     /// </summary>
-    internal void LeaveForMainMenu()
+    internal void LeaveForMainMenu(string? failureNotice = null)
     {
         host.Transitions.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, SceneTransitions.Stage("build", () =>
         {
@@ -70,6 +71,7 @@ sealed class NewGameLaunch(GameHost host)
             host.TitleScreen.DisposeTitleScene();
             host.Player.Frontend.ShowMainMenu();
             host.Sound.AudioMainMenu();
+            if (failureNotice is not null) host.Player.Notice(failureNotice, true);
             return null;
         }));
         host.Transitions.ActiveSceneLoad!.ToMainMenu = true;

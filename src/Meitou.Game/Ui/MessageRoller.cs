@@ -54,6 +54,16 @@ sealed class MessageRoller(PlayerInterface player)
     internal string? MessageClient;
 
     /// <summary>
+    /// Drops the shown message and every queued one: the world they belonged to is gone.
+    /// </summary>
+    internal void Clear()
+    {
+        _noticeQueue.Clear();
+        _notice = null;
+        (_noticeHold, _noticeAlpha, _noticeAt) = (0, 0, 0);
+    }
+
+    /// <summary>
     /// Logs the message and queues its line for the panel (<see cref="PlayerInterface.Notice"/>), unless the same text is already queued or showing.
     /// </summary>
     internal void QueueNotice(string text, bool error, string? logText)

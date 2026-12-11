@@ -28,22 +28,33 @@ namespace Meitou.Game;
 /// Positions are framebuffer pixels, top-left origin. The host sets <see cref="ViewProjection"/>, <see cref="Eye"/>, <see cref="Width"/>
 /// and <see cref="Height"/> each frame (events arrive on the same thread, between frames).
 /// </summary>
-sealed partial class PlayerInterface(WorldSession session, Func<float, float, float> ground, Func<CharacterSnapshot, Vector3> where)
+sealed partial class PlayerInterface
 {
     #region Features
 
     /// <summary>
     /// The session whose snapshots the interface reads and whose world takes its commands.
     /// </summary>
-    internal readonly WorldSession Session = session;
+    internal readonly WorldSession Session;
     /// <summary>
     /// The ground height at a point.
     /// </summary>
-    internal readonly Func<float, float, float> Ground = ground;
+    internal readonly Func<float, float, float> Ground;
     /// <summary>
     /// Where a character is drawn (between ticks).
     /// </summary>
-    internal readonly Func<CharacterSnapshot, Vector3> Where = where;
+    internal readonly Func<CharacterSnapshot, Vector3> Where;
+
+    /// <summary>
+    /// Connects the interface to <paramref name="session"/>, the terrain's height and the characters' drawn positions.
+    /// </summary>
+    public PlayerInterface(WorldSession session, Func<float, float, float> ground, Func<CharacterSnapshot, Vector3> where)
+    {
+        Session = session;
+        Ground = ground;
+        Where = where;
+        Session.WorldReplaced += OnWorldReplaced;
+    }
 
     /// <summary>
     /// The message panel (the original's MessageRoller, docs/game/ui-screens.md "Messages").
@@ -536,6 +547,15 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public void Notice(string text, bool error = false, string? logText = null) => MessageRoller.QueueNotice(text, error, logText);
 
     /// <summary>
+    /// Drops queued and shown notices and the Overview dialogue log when leaving a played world.
+    /// </summary>
+    internal void ClearMessages()
+    {
+        MessageRoller.Clear();
+        DialogueLog.Clear();
+    }
+
+    /// <summary>
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes.
     /// </summary>
     internal void MessageBox(string title, string text, Action? ok = null)
@@ -559,6 +579,14 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), action, TitleMenu.UpperTr(yes),
             middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel));
         FaithfulScreens.Open("message");
+    }
+
+    /// <summary>
+    /// Clears stale notices and dialogue history once a started game's world has been replaced.
+    /// </summary>
+    void OnWorldReplaced(bool hadPlayer)
+    {
+        if (hadPlayer) ClearMessages();
     }
 
     #endregion

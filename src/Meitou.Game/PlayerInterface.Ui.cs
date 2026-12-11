@@ -401,10 +401,12 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Frees the painter, texture store, composer, and removes the interface's UI extension and the extensions' text sources.
+    /// Frees the painter, texture store, composer, detaches from <see cref="WorldSession.WorldReplaced"/>, and removes the interface's UI extension
+    /// and the extensions' text sources.
     /// </summary>
     public void DisposeUi()
     {
+        Session.WorldReplaced -= OnWorldReplaced;
         ReleaseFaithfulPainter();
         HudComposer?.Dispose();
         HudComposer = null;

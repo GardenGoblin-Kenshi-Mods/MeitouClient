@@ -59,6 +59,15 @@ sealed class DialogueLog(PlayerInterface player)
     }
 
     /// <summary>
+    /// Drops the logged lines: the world they belonged to is gone.
+    /// </summary>
+    internal void Clear()
+    {
+        _uiMessages.Clear();
+        _scrollToLatest = false;
+    }
+
+    /// <summary>
     /// Adds a line to the Overview's DIALOGUE log only ("owner: text", docs/game/ui-screens.md "Dialogue log"); the newest 200 are kept.
     /// </summary>
     public void LogMessage(string owner, string text, MessageTone tone)

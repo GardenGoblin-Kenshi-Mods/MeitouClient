@@ -235,12 +235,17 @@ sealed class SceneTransitions(GameHost host)
             SkyArrival = null;
             PresentationHour = null;
             if (e is not SceneLoadFailed) Console.Error.WriteLine($"scene     load failed: {e}");
-            host.Player.Notice(e is SceneLoadFailed ? e.Message : $"Load failed: {e.Message}", true);
+            string notice = e is SceneLoadFailed ? e.Message : $"Load failed: {e.Message}";
 
-            // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it.
+            // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it,
+            // and carries the failure notice past that swap so it is not cleared with the half-ticked world.
             // Otherwise restore any navmesh/terrain state pre-seeded for the failed load so the running world stays intact.
-            if (host.Session.World != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
-            else if (host.Session.World == load.From) load.Rollback?.Invoke();
+            if (host.Session.World != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu(notice);
+            else
+            {
+                host.Player.Notice(notice, true);
+                if (host.Session.World == load.From) load.Rollback?.Invoke();
+            }
         }
     }
 

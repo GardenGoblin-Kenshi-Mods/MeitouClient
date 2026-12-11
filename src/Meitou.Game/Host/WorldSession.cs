@@ -150,6 +150,13 @@ public sealed class WorldSession : IDisposable
     public event Action<ActionState>? Ticked;
 
     /// <summary>
+    /// Called once <see cref="ReplaceWorld"/> has committed a new world and discarded the old one (before host-side fields such as
+    /// <c>PopData</c>, <c>Population</c> and <c>WorldEpoch</c> are updated); the argument is whether the discarded world had a started game
+    /// (<see cref="Meitou.Simulation.Player.PlayerState.Exists"/>).
+    /// </summary>
+    internal event Action<bool>? WorldReplaced;
+
+    /// <summary>
     /// Swaps in a new world made from <paramref name="systems"/> (same settings and walkability) at a tick boundary, for a loaded save. <paramref
     /// name="setup"/> fills the new world (before its first tick, as <c>SaveLoader.Load</c> needs); when it throws the old world stays and the new
     /// one and its systems are disposed. The old world and its systems are disposed after the swap. The control tick, the camera, the input and the
@@ -178,6 +185,7 @@ public sealed class WorldSession : IDisposable
             throw;
         }
         var old = World;
+        bool hadPlayer = old.Player.Exists;
         World = next;
         old.Terrain.PublishTo(null);
         old.Maps.PublishTo(null);
@@ -194,6 +202,7 @@ public sealed class WorldSession : IDisposable
             gate.ResetDoors();
             next.Fixtures.Doors = gate;
         }
+        WorldReplaced?.Invoke(hadPlayer);
         return next;
     }
 

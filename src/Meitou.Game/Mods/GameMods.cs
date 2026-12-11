@@ -662,8 +662,24 @@ sealed class GameMods(GameHost host)
     /// gave them, each with a notice; the NPC platoons it held in its name move on their own again
     /// (<see cref="Simulation.Population.PopulationSystem.DropUnownedHolds"/>) and the player towns it let guest residents into house none again
     /// (<see cref="Simulation.Population.PopulationSystem.DropUnownedGuestResidents"/>), a log line each; between ticks, before the first.
+    /// Never throws: it runs after the world is replaced, so a fault here would cut the rest of the load short.
     /// </summary>
     internal void DropUnownedAutonomy(World world)
+    {
+        try
+        {
+            DropUnownedAutonomyIn(world);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"mods      unowned mod state was not dropped: {e}");
+        }
+    }
+
+    /// <summary>
+    /// Drops autonomy, shops, purses, sleep, options, holds and guest residents owned by unloaded code mods in <paramref name="world"/>.
+    /// </summary>
+    void DropUnownedAutonomyIn(World world)
     {
         var running = (Mods?.Mods ?? [])
             .Select(m => m.Manifest.Id)
