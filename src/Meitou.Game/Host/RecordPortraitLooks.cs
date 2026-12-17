@@ -5,14 +5,16 @@ using Meitou.Data.Fcs;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Simulation;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Game.Host;
 
 /// <summary>
 /// The looks of the CHARACTER records whose portraits code mods show (<see cref="Ui.RecordPortraits"/>): each rolled once from the record's id on a
-/// worker, then listed as a hidden instance under a key of its own, from which the renderer draws the record's atlas cell.
+/// worker, then listed as a hidden instance under a key of its own, from which the renderer draws the record's atlas cell. The looks come from the
+/// population data, which a server's replica keeps without running a population of its own.
 /// </summary>
-sealed class RecordPortraitLooks(GameHost host)
+sealed class RecordPortraitLooks
 {
     /// <summary>
     /// The draw key's bit of a record's hidden instance (bits 53 to 55 mark a character's other instances); the rest is the record's number here.
@@ -32,6 +34,26 @@ sealed class RecordPortraitLooks(GameHost host)
     sealed record Entry(int Number, uint Serial, Task<CharacterAppearance?> Look);
 
     /// <summary>
+    /// The game data the looks are rolled from (null: none loaded).
+    /// </summary>
+    readonly Func<GameDatabase?> _databaseSource;
+
+    /// <summary>
+    /// The looks the records' are rolled by (null: none yet).
+    /// </summary>
+    readonly Func<IAppearanceSource?> _appearancesSource;
+
+    /// <summary>
+    /// The records the interface shows, with their atlas cells.
+    /// </summary>
+    readonly Func<IReadOnlyList<(string Record, int Cell)>> _wantedSource;
+
+    /// <summary>
+    /// Starts making a look (on a worker in the game).
+    /// </summary>
+    readonly Func<Func<CharacterAppearance?>, Task<CharacterAppearance?>> _startLoad;
+
+    /// <summary>
     /// The records asked for so far, by string id.
     /// </summary>
     readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
@@ -42,13 +64,50 @@ sealed class RecordPortraitLooks(GameHost host)
     GameDatabase? _database;
 
     /// <summary>
+    /// The game's looks: the host's data, its population data's looks (else its population's), and its interface's records.
+    /// </summary>
+    internal RecordPortraitLooks(GameHost host)
+        : this(
+            () => host.Scene.Database,
+            () => ResolveAppearances(host.PopData, host.Population),
+            () => host.Player.RecordPortraits.Wanted)
+    {
+    }
+
+    /// <summary>
+    /// Looks over the given sources; <paramref name="startLoad"/> makes a look (default: on a worker, <see cref="Task.Run{TResult}(Func{TResult})"/>).
+    /// </summary>
+    internal RecordPortraitLooks(
+        Func<GameDatabase?> databaseSource,
+        Func<IAppearanceSource?> appearancesSource,
+        Func<IReadOnlyList<(string Record, int Cell)>> wantedSource,
+        Func<Func<CharacterAppearance?>, Task<CharacterAppearance?>>? startLoad = null)
+    {
+        _databaseSource = databaseSource;
+        _appearancesSource = appearancesSource;
+        _wantedSource = wantedSource;
+        _startLoad = startLoad ?? Task.Run;
+    }
+
+    /// <summary>
+    /// The looks to roll records by: the population data's, which a server's replica keeps without a population of its own, else the population's.
+    /// </summary>
+    internal static IAppearanceSource? ResolveAppearances(PopulationData? popData, PopulationSystem? population) =>
+        popData?.Appearances ?? population?.Data.Appearances;
+
+    /// <summary>
     /// Asks <paramref name="characters"/> for the portrait of every record the interface shows whose look is ready, in the record's cell.
     /// </summary>
-    internal void AddRequests(CharacterRenderer characters)
+    internal void AddRequests(CharacterRenderer characters) => AddRequests(characters.PortraitRequests);
+
+    /// <summary>
+    /// Adds to <paramref name="requests"/> the portrait of every record the interface shows whose look is ready, in the record's cell.
+    /// </summary>
+    internal void AddRequests(List<PortraitRequest> requests)
     {
-        foreach (var (record, cell) in host.Player.RecordPortraits.Wanted)
+        foreach (var (record, cell) in _wantedSource())
         {
-            if (Ready(record) is { } entry) characters.PortraitRequests.Add(new PortraitRequest(KeyBit | (uint)entry.Number, cell, entry.Serial));
+            if (Ready(record) is { } entry) requests.Add(new PortraitRequest(KeyBit | (uint)entry.Number, cell, entry.Serial));
         }
     }
 
@@ -57,7 +116,7 @@ sealed class RecordPortraitLooks(GameHost host)
     /// </summary>
     internal void AddInstances(CharacterDrawList list, Vector3 eye)
     {
-        foreach (var (record, _) in host.Player.RecordPortraits.Wanted)
+        foreach (var (record, _) in _wantedSource())
         {
             if (Ready(record) is { Look.Result: { } look } entry)
                 list.Add(new CharacterInstance(KeyBit | (uint)entry.Number, look, eye, 0, []) { Hidden = true });
@@ -69,10 +128,11 @@ sealed class RecordPortraitLooks(GameHost host)
     /// </summary>
     Entry? Ready(string record)
     {
-        if (!ReferenceEquals(_database, host.Scene.Database))
+        var database = _databaseSource();
+        if (!ReferenceEquals(_database, database))
         {
             _entries.Clear();
-            _database = host.Scene.Database;
+            _database = database;
         }
 
         if (!_entries.TryGetValue(record, out var entry)) _entries[record] = entry = Begin(record);
@@ -86,13 +146,13 @@ sealed class RecordPortraitLooks(GameHost host)
     Entry Begin(string record)
     {
         ulong hash = Rng.StableHash(record);
-        var looks = host.Population?.Data.Appearances;
+        var looks = _appearancesSource();
         var type = _database?.Find(record)?.Type;
         bool character = type is FcsRecordType.Character or FcsRecordType.AnimalCharacter;
         if (!character) Console.Error.WriteLine($"ui        portrait: '{record}' is not a CHARACTER record");
 
         var look = character && looks is not null
-            ? Task.Run(() => looks.Create(record, null, unchecked((int)hash)))
+            ? _startLoad(() => looks.Create(record, null, unchecked((int)hash)))
             : Task.FromResult<CharacterAppearance?>(null);
         uint serial = type == FcsRecordType.AnimalCharacter ? AnimalSerial : unchecked((uint)(hash >> 32));
         return new Entry(_entries.Count, serial, look);
